@@ -905,6 +905,45 @@ sensor:
     icon: "mdi:transmission-tower"
     discovery: false
 
+  # Inverter output power
+  - platform: modbus_controller
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Output L1 Power"
+    icon: "mdi:current-ac"
+    register_type: holding
+    address: 633
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: "measurement"
+    accuracy_decimals: 0
+    value_type: S_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Output L2 Power"
+    icon: "mdi:current-ac"
+    register_type: holding
+    address: 634
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: "measurement"
+    accuracy_decimals: 0
+    value_type: S_WORD
+
+  - platform: modbus_controller
+    modbus_controller_id: ${modbus_controller_id}
+    name: "Output L3 Power"
+    icon: "mdi:current-ac"
+    register_type: holding
+    address: 635
+    # Bridge to 640
+    register_count: 5
+    unit_of_measurement: "W"
+    device_class: power
+    state_class: "measurement"
+    accuracy_decimals: 0
+    value_type: S_WORD
+
   # Battery
   - platform: modbus_controller
     modbus_controller_id: ${modbus_controller_id}
