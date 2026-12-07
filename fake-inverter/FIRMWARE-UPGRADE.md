@@ -12,6 +12,8 @@ MCU2: 01 10 04 38 00 02 04 00 02 00 60 62 35
 ACK:  01 10 04 38 00 02 c1 35
 ```
 
+The ESPHome sender first reads register 1082 with FC03. A CRC-valid response containing exactly one word, `0xFAF0`, advertises counted uploads. For that receiver, append the total number of 1 KiB blocks as a third big-endian word in the same FC16 activation. For a 299-block DSP image the request is `01 10 04 38 00 03 06 00 02 00 60 01 2b 4a f4` and the echo is `01 10 04 38 00 03 00 f5`. Any other reply or a silent 300 ms probe selects the stock activation above.
+
 C059 suspends Modbus parsing and sends `C` about 300 ms later. Send XMODEM-1K packets:
 
 | Bytes | Field |

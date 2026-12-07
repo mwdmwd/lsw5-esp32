@@ -152,6 +152,7 @@ protected:
 	static constexpr size_t UART_WRITE_CHUNK_SIZE = 32;
 	static constexpr uint32_t UPLOAD_TIMEOUT_MS = 120000;
 	static constexpr uint32_t QUIESCE_TIMEOUT_MS = 60000;
+	static constexpr uint32_t BLOCK_COUNT_PROBE_MS = 300;
 	static constexpr uint32_t ACTIVATION_ACK_TIMEOUT_MS = 2000;
 	static constexpr uint32_t RECEIVER_READY_TIMEOUT_MS = 76000;
 	static constexpr uint32_t FIRST_BLOCK_ACK_TIMEOUT_MS = 20000;
@@ -164,6 +165,7 @@ protected:
 	{
 		IDLE,
 		QUIESCING,
+		WAIT_BLOCK_COUNT_PROBE,
 		WAIT_ACTIVATION_ACK,
 		WAIT_RECEIVER,
 		SEND_BLOCK,
@@ -184,6 +186,7 @@ protected:
 	void take_bus_();
 	void restore_bus_(bool restartPollers = true);
 	void drain_uart_();
+	bool receiver_accepts_block_count_();
 
 	void send_activation_(uint32_t now);
 	void service_activation_ack_(uint32_t now);
@@ -309,6 +312,8 @@ protected:
 	bool controller_loop_was_enabled_{ true };
 
 	uint8_t activation_attempt_{ 0 };
+	bool include_block_count_{ false };
+	std::array<uint8_t, 8> activation_ack_{};
 	size_t activation_ack_match_{ 0 };
 	bool activation_ack_received_{ false };
 	bool early_crc_request_{ false };

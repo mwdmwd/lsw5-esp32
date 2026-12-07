@@ -145,7 +145,7 @@ Normal telemetry continues during captures. DSP reads replace diagnostics at 560
 
 Open `http://<device-address>/firmware`, select **MCU1/HMI** or **MCU2/DSP**, and upload the appropriate `.bin`. The file stays in PSRAM while its alignment and Deye length/CRC32 trailer are checked. Compare the displayed SHA-256 with `sha256sum`, then click **Start inverter transfer**.
 
-Transfers take several minutes at 9600 baud and pause normal polling. **External transfer complete** confirms delivery to the HMI; DSP programming takes additional time. The sender cannot verify that either processor booted successfully. See [the upgrade protocol](fake-inverter/FIRMWARE-UPGRADE.md).
+Transfers take several minutes at 9600 baud and pause normal polling. A HMI advertising support for block counts receives the total in the activation request and can show an upload percentage. **External transfer complete** confirms delivery to the HMI; DSP programming takes additional time. The sender cannot verify that either processor booted successfully. See [the upgrade protocol](fake-inverter/FIRMWARE-UPGRADE.md).
 
 > [!WARNING]
 > Use an image for the correct model. C059 accepts up to 500 KiB, but the DSP updater's application range is only **480 KiB**. The uploader checks file integrity, not model compatibility or target capacity.

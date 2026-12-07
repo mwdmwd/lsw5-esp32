@@ -408,7 +408,7 @@ void DeyeFirmwareUpgrade::abort_upload(void const *owner)
 	this->reject_image_locked_(
 	    this->state_ == UpgradeState::UPLOADING
 	        ? "Upload did not contain exactly one complete firmware file; discarded."
-			: this->message_);
+	        : this->message_);
 }
 
 void DeyeFirmwareUpgrade::renew_confirmation_token_locked_()
@@ -599,6 +599,13 @@ void DeyeFirmwareUpgrade::loop()
 		case TransportPhase::QUIESCING:
 			this->service_quiescing_(now);
 			break;
+		case TransportPhase::WAIT_BLOCK_COUNT_PROBE:
+			if(deadline_reached(now, this->phase_deadline_))
+			{
+				this->include_block_count_ = this->receiver_accepts_block_count_();
+				this->send_activation_(now);
+			}
+			break;
 		case TransportPhase::WAIT_ACTIVATION_ACK:
 			this->service_activation_ack_(now);
 			break;
@@ -648,7 +655,12 @@ void DeyeFirmwareUpgrade::service_quiescing_(uint32_t now)
 	{
 		this->take_bus_();
 		this->activation_attempt_ = 0;
-		this->send_activation_(now);
+		// Read register 1082 once, leaving a complete RTU reply window before activation.
+		static constexpr std::array<uint8_t, 8> PROBE = { 1, 3, 4, 0x3a, 0, 1, 0xa5, 0x37 };
+		this->write_array(PROBE);
+		this->transport_phase_ = TransportPhase::WAIT_BLOCK_COUNT_PROBE;
+		this->phase_deadline_ = now + BLOCK_COUNT_PROBE_MS;
+		this->set_state_(UpgradeState::ACTIVATING, "Checking HMI upload progress support.");
 		return;
 	}
 	if(deadline_reached(now, this->phase_deadline_))
@@ -692,20 +704,49 @@ void DeyeFirmwareUpgrade::drain_uart_()
 		this->read_byte(&value);
 }
 
+bool DeyeFirmwareUpgrade::receiver_accepts_block_count_()
+{
+	// Only the entire CRC-valid FC03 reply containing 0xFAF0 selects the extension.
+	static constexpr std::array<uint8_t, 7> SIGNATURE = { 1, 3, 2, 0xfa, 0xf0, 0xfa, 0xa0 };
+	if(this->available() != SIGNATURE.size() || this->total_blocks_ > UINT16_MAX)
+		return false;
+	for(uint8_t expected : SIGNATURE)
+	{
+		uint8_t got;
+		if(!this->read_byte(&got) || got != expected)
+			return false;
+	}
+	return true;
+}
+
+static void append_modbus_crc(uint8_t *frame, size_t size)
+{
+	uint16_t const crc = crc16_modbus(frame, size - 2);
+	frame[size - 2] = static_cast<uint8_t>(crc);
+	frame[size - 1] = static_cast<uint8_t>(crc >> 8U);
+}
+
 void DeyeFirmwareUpgrade::send_activation_(uint32_t now)
 {
-	std::array<uint8_t, 13> request = { 0x01, 0x10,          0x04, 0x38, 0x00, 0x02, 0x04,
-	                                    0x00, this->target_, 0x00, 0x60, 0x00, 0x00 };
-	uint16_t const crc = crc16_modbus(request.data(), request.size() - 2);
-	request[11] = static_cast<uint8_t>(crc);
-	request[12] = static_cast<uint8_t>(crc >> 8U);
+	uint8_t const words = this->include_block_count_ ? 3 : 2;
+	std::array<uint8_t, 15> request = { 1, 0x10,          4, 0x38, 0, words, uint8_t(words * 2),
+	                                    0, this->target_, 0, 0x60 };
+	if(this->include_block_count_)
+	{
+		request[11] = static_cast<uint8_t>(this->total_blocks_ >> 8U);
+		request[12] = static_cast<uint8_t>(this->total_blocks_);
+	}
+	size_t const size = 9 + words * 2;
+	append_modbus_crc(request.data(), size);
+	std::copy_n(request.begin(), 6, this->activation_ack_.begin());
+	append_modbus_crc(this->activation_ack_.data(), this->activation_ack_.size());
 
 	this->activation_attempt_++;
 	this->activation_ack_match_ = 0;
 	this->activation_ack_received_ = false;
 	this->early_crc_request_ = false;
 	this->drain_uart_();
-	this->write_array(request);
+	this->write_array(request.data(), size);
 	this->transport_phase_ = TransportPhase::WAIT_ACTIVATION_ACK;
 	this->phase_deadline_ = now + ACTIVATION_ACK_TIMEOUT_MS;
 
@@ -717,17 +758,15 @@ void DeyeFirmwareUpgrade::send_activation_(uint32_t now)
 
 void DeyeFirmwareUpgrade::service_activation_ack_(uint32_t now)
 {
-	static constexpr std::array<uint8_t, 8> EXPECTED_ACK = { 0x01, 0x10, 0x04, 0x38,
-	                                                         0x00, 0x02, 0xC1, 0x35 };
 	uint8_t value;
 	while(this->available() != 0 && this->read_byte(&value))
 	{
 		if(value == 0x43)
 			this->early_crc_request_ = true;
-		if(value == EXPECTED_ACK[this->activation_ack_match_])
+		if(value == this->activation_ack_[this->activation_ack_match_])
 		{
 			this->activation_ack_match_++;
-			if(this->activation_ack_match_ == EXPECTED_ACK.size())
+			if(this->activation_ack_match_ == this->activation_ack_.size())
 			{
 				this->activation_ack_received_ = true;
 				this->activation_ack_match_ = 0;
@@ -735,7 +774,7 @@ void DeyeFirmwareUpgrade::service_activation_ack_(uint32_t now)
 		}
 		else
 		{
-			this->activation_ack_match_ = value == EXPECTED_ACK[0] ? 1 : 0;
+			this->activation_ack_match_ = value == this->activation_ack_[0] ? 1 : 0;
 		}
 	}
 

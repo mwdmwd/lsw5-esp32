@@ -53,6 +53,17 @@ struct Rig
 		stage(u, target, blocks);
 		CHECK(start(u, u.snapshot()));
 		u.loop();
+		if(u.transport_phase_ == Phase::WAIT_BLOCK_COUNT_PROBE)
+			finish_probe();
+	}
+	void finish_probe()
+	{
+		CHECK(u.transport_phase_ == Phase::WAIT_BLOCK_COUNT_PROBE);
+		std::vector<uint8_t> const probe{ 1, 3, 4, 0x3a, 0, 1, 0xa5, 0x37 };
+		CHECK(u.tx == probe);
+		u.tx.clear();
+		test_now += DeyeFirmwareUpgrade::BLOCK_COUNT_PROBE_MS;
+		u.loop();
 	}
 	void ready()
 	{
@@ -158,6 +169,7 @@ TEST(http_upload_hmi_transfer_and_replay_rejection)
 	CHECK(req.response->status == 200 && r.u.snapshot().state == UpgradeState::QUEUED);
 	r.u.loop();
 	CHECK(!r.bus.enabled && !r.controller.polling && !r.monitor.polling);
+	r.finish_probe();
 	CHECK(r.u.tx.size() == 13 && r.u.tx[8] == 1);
 	CHECK(crc16_modbus(r.u.tx.data(), 11) == (r.u.tx[11] | uint16_t(r.u.tx[12]) << 8));
 	r.ready();
@@ -217,6 +229,7 @@ TEST(receiver_cancellation_restores_bus_and_requires_fresh_confirmation)
 	auto const old = r.u.snapshot();
 	CHECK(start(r.u, old));
 	r.u.loop();
+	r.finish_probe();
 	r.u.rx = { 1, 0x10, 4, 0x38, 0, 2, 0xc1, 0x35 };
 	r.u.loop();
 	test_now += 1000; // Cross millis() wrap while awaiting the receiver.
@@ -228,6 +241,46 @@ TEST(receiver_cancellation_restores_bus_and_requires_fresh_confirmation)
 	CHECK(r.bus.enabled && r.controller.polling && r.monitor.polling);
 	CHECK(!start(r.u, old));
 	CHECK(start(r.u, r.u.snapshot()));
+}
+
+TEST(block_count_activation_requires_the_exact_capability_reply)
+{
+	std::vector<uint8_t> const signature{ 1, 3, 2, 0xfa, 0xf0, 0xfa, 0xa0 };
+	for(auto const &reply : std::vector<std::vector<uint8_t>>{ signature,
+	                                                           { 1, 3, 2, 0x55, 0x50, 0x87, 0x28 },
+	                                                           { 1, 3, 2, 0, 0, 0xb8, 0x44 },
+	                                                           { 1, 0x83, 2, 0xc0, 0xf1 },
+	                                                           { 1, 3, 2, 0xfa, 0xf0, 0xfa, 0 },
+	                                                           {} })
+	{
+		Rig r;
+		stage(r.u, 2, 299);
+		CHECK(start(r.u, r.u.snapshot()));
+		r.u.loop();
+		for(uint8_t byte : reply)
+		{
+			r.u.rx.push_back(byte);
+			++test_now;
+			r.u.loop();
+		}
+		r.finish_probe();
+		std::vector<uint8_t> const stock{ 1, 16, 4, 0x38, 0, 2, 4, 0, 2, 0, 0x60, 0x62, 0x35 };
+		std::vector<uint8_t> const counted{ 1, 16, 4,    0x38, 0,    3,    6,   0,
+		                                    2, 0,  0x60, 1,    0x2b, 0x4a, 0xf4 };
+		bool const supported = reply == signature;
+		CHECK(r.u.tx == (supported ? counted : stock));
+		if(supported)
+		{
+			r.u.rx = { 1, 16, 4, 0x38, 0, 2, 0xc1, 0x35 };
+			r.u.loop();
+			CHECK(r.u.transport_phase_ == Phase::WAIT_ACTIVATION_ACK);
+			r.u.rx = { 1, 16, 4, 0x38, 0, 3, 0, 0xf5, 0x43 };
+			r.u.loop();
+			CHECK(r.u.transport_phase_ == Phase::SEND_BLOCK);
+		}
+		else
+			r.ready();
+	}
 }
 
 TEST(stale_browser_actions_cannot_mutate_replacement)
