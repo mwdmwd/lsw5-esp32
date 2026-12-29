@@ -359,7 +359,8 @@ text_sensor:
       { return (uint16_t(data[offset + index * 2]) << 8) | data[offset + index * 2 + 1]; };
       uint16_t const combined_low = word(8);  // r542
       uint16_t const generator_low = word(9); // r543
-      uint16_t const efer = word(13);         // r547, bit 0: extended PV/GEN precision
+      uint16_t const efer =
+          word(13); // r547, bit 0: extended PV/GEN precision, bit 1: includes completed minutes
       std::string const features = std::to_string(efer);
       uint64_t const combined_base = (uint64_t(word(0)) | (uint64_t(word(1)) << 16)) * 1000;
       uint64_t const generator_base = (uint64_t(word(3)) | (uint64_t(word(4)) << 16)) * 1000;

@@ -11,9 +11,11 @@ The [DSP 1175 firmware patch](firmware-patches/README.md) supplies PV/GEN counte
 | 537/538 | GEN production, low word first, in 0.1 kWh |
 | 542 | Combined raw counter low 16 bits |
 | 543 | GEN raw counter low 16 bits |
-| 547 | EFER (Extended Feature Enable Register): bit 0 enables extended PV/GEN precision; other bits ignored here |
+| 547 | EFER (Extended Feature Enable Register). Bit 0 enables 0.1 Wh PV/GEN energy precision. Bit 1 includes completed minutes in both lifetime totals. |
 
-Read 534–547 in **one response**. For each quotient `Q`, calculate `base = uint64_t(Q) * 1000`. With EFER bit 0 set, use low word `L` to calculate `delta = uint16_t(L - uint16_t(base))` and accept only `delta < 1000`. Otherwise ignore both low words and use `delta = 0`. `base + delta` is the counter in 0.1 Wh. Stock and PV-only firmware leave bit 0 clear. Zero counters and low-word rollover are valid. The DSP commits these counters every ten minutes; C05E needs no HMI modification.
+Read 534–547 in **one response**. For each quotient `Q`, calculate `base = uint64_t(Q) * 1000`. With EFER bit 0 set, use low word `L` to calculate `delta = uint16_t(L - uint16_t(base))` and accept only `delta < 1000`. Otherwise ignore both low words and use `delta = 0`. `base + delta` is the counter in 0.1 Wh. Stock and PV-only firmware leave bit 0 clear. Zero counters and low-word rollover are valid.
+
+The DSP normally saves energy every ten minutes. With bit 1 clear, the two lifetime readings advance at commit. With bit 1 set, each reading includes the minutes the DSP has finished processing since its last commit. Mask `0x0002` exposes these totals in 0.1 kWh steps and `0x0003` also provides their raw low words for 0.1 Wh precision. A DSP restart can roll the readings back to the last EEPROM save. The retained PV floor holds the last published value until production catches up.
 
 The YAML merges `534..540` with Temperature's `541..547` into one FC03 read, using the controller's address and five-second interval. The explicit counts put both counters, temperature, and EFER in the same reply. Do not split the range or set `skip_updates` on either item.
 
