@@ -204,7 +204,7 @@ char const *DeyeFirmwareUpgrade::request_memory_read(uint32_t address, size_t le
 {
 	LockGuard lock(this->mutex_);
 	if(this->memoryRead_.active ||
-	   this->raw_modbus_.active ||
+	   this->diagnostic_active_() ||
 	   state_is_active_(this->state_) ||
 	   this->upload_owner_ != nullptr)
 		return "Another read, Modbus request, upload or upgrade is active.";

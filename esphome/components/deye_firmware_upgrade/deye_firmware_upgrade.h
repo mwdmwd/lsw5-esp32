@@ -7,6 +7,9 @@
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "protocol.h"
+#ifdef USE_DEYE_UART_TEST
+#include "uart_test_wire.h"
+#endif
 
 #include <array>
 #include <cstddef>
@@ -145,6 +148,10 @@ public:
 	char const *request_raw_modbus(std::string const &hex, bool append_crc, uint32_t timeout_ms);
 	bool cancel_raw_modbus(uint32_t request_id);
 	RawModbusSnapshot raw_modbus_snapshot();
+#ifdef USE_DEYE_UART_TEST
+	char const *request_uart_test(uint32_t baud, bool reverse, uint32_t bytes);
+	UartTest uart_test_snapshot();
+#endif
 
 protected:
 	static constexpr uint8_t MAX_ACTIVATION_ATTEMPTS = 5;
@@ -274,6 +281,35 @@ protected:
 	bool dspSucceeded_{ false };
 	std::string dspResult_;
 
+#ifdef USE_DEYE_UART_TEST
+	void setup_uart_test_();
+	void service_uart_test_(uint32_t now);
+	static void uart_worker_(void *context);
+	bool uart_test_active_() const
+	{
+		return this->uart_test_.active;
+	}
+	UartTest uart_test_;
+	bool test_quiescing_{ false };
+	bool test_running_{ false };
+	bool test_done_{ false };
+	uint32_t test_start_{ 0 };
+#else
+	void setup_uart_test_()
+	{
+	}
+	void service_uart_test_(uint32_t)
+	{
+	}
+	bool uart_test_active_() const
+	{
+		return false;
+	}
+#endif
+	bool diagnostic_active_() const
+	{
+		return this->raw_modbus_.active || this->uart_test_active_();
+	}
 	void setup_raw_modbus_();
 	void service_raw_modbus_(uint32_t now);
 	void finish_raw_modbus_(char const *message);

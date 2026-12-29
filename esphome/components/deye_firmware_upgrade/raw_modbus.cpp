@@ -196,7 +196,7 @@ char const *DeyeFirmwareUpgrade::request_raw_modbus(std::string const &hex, bool
 		frame.push_back(uint8_t(crc >> 8));
 	}
 	LockGuard lock(this->mutex_);
-	if(this->raw_modbus_.active ||
+	if(this->diagnostic_active_() ||
 	   this->memoryRead_.active ||
 	   state_is_active_(this->state_) ||
 	   this->upload_owner_ != nullptr)

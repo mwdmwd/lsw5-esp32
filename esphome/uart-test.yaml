@@ -1,0 +1,6 @@
+# Optional package enabling /uart-test alongside lsw5-esp32.yaml.
+deye_firmware_upgrade:
+  uart_test: true
+uart:
+  - id: !extend inverter_uart
+    rx_buffer_size: 8192
