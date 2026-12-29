@@ -137,6 +137,28 @@ TEST(upload_bounds_allocation_and_timeout)
 	CHECK(u.snapshot().state == UpgradeState::ERROR && u.firmware_ == nullptr);
 }
 
+TEST(upload_chunk_after_loop_timestamp_survives_until_real_timeout)
+{
+	for(uint32_t loop_time : { 50u, UINT32_MAX - 100u, UINT32_MAX })
+	{
+		DeyeFirmwareUpgrade u;
+		test_now = loop_time;
+		CHECK(u.begin_upload(&u, "x", 1, 1024));
+		// The HTTP task can refresh activity before the loop acquires the mutex.
+		++test_now;
+		uint8_t byte = 0;
+		CHECK(u.append_upload(&u, 0, &byte, 1));
+		u.expire_interrupted_upload_(loop_time);
+		CHECK(u.snapshot().state == UpgradeState::UPLOADING);
+		test_now += 120000;
+		u.loop();
+		CHECK(u.snapshot().state == UpgradeState::UPLOADING);
+		++test_now;
+		u.loop();
+		CHECK(u.snapshot().state == UpgradeState::ERROR && u.firmware_ == nullptr);
+	}
+}
+
 TEST(quiesce_timeout_does_not_activate)
 {
 	Rig r;

@@ -558,7 +558,10 @@ void DeyeFirmwareUpgrade::free_firmware_locked_()
 void DeyeFirmwareUpgrade::expire_interrupted_upload_(uint32_t now)
 {
 	LockGuard lock(this->mutex_);
-	if(this->upload_owner_ == nullptr || now - this->upload_last_activity_ <= UPLOAD_TIMEOUT_MS)
+	// The HTTP task can refresh activity after loop() sampled now. A slightly
+	// older sample must not look like almost a whole millis() wrap of silence.
+	if(this->upload_owner_ == nullptr ||
+	   !deadline_reached(now, this->upload_last_activity_ + UPLOAD_TIMEOUT_MS + 1))
 		return;
 	this->upload_owner_ = nullptr;
 	this->reject_image_locked_(
