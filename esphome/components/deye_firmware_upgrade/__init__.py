@@ -15,7 +15,7 @@ DEPENDENCIES = [
     "modbus_controller",
     "web_server_base",
 ]
-AUTO_LOAD = ["sha256"]
+AUTO_LOAD = ["json", "sha256"]
 MULTI_CONF = False
 
 CONF_READBACK_FLASH_SIZE = "readback_flash_size"

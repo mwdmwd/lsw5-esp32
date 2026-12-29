@@ -20,6 +20,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -402,4 +403,132 @@ public:
 };
 inline WebServerBase test_base;
 inline WebServerBase *global_web_server_base = &test_base;
+}
+
+class JsonObject
+{
+public:
+	static std::string quote(std::string const &text)
+	{
+		std::string out = "\"";
+		for(unsigned char c : text)
+		{
+			if(c == '"' || c == '\\')
+			{
+				out.push_back('\\');
+				out.push_back(static_cast<char>(c));
+			}
+			else if(c == '\n')
+				out += "\\n";
+			else if(c == '\r')
+				out += "\\r";
+			else if(c == '\t')
+				out += "\\t";
+			else if(c < 0x20)
+			{
+				char buf[7];
+				std::snprintf(buf, sizeof(buf), "\\u%04x", unsigned(c));
+				out += buf;
+			}
+			else
+				out.push_back(static_cast<char>(c));
+		}
+		out.push_back('"');
+		return out;
+	}
+
+	struct Field
+	{
+		std::vector<std::pair<std::string, std::string>> *entries;
+		std::string key;
+
+		void assign(std::string encoded) const
+		{
+			for(auto &entry : *this->entries)
+			{
+				if(entry.first == this->key)
+				{
+					entry.second = std::move(encoded);
+					return;
+				}
+			}
+			this->entries->emplace_back(this->key, std::move(encoded));
+		}
+
+		void operator=(bool value) const
+		{
+			this->assign(value ? "true" : "false");
+		}
+		void operator=(std::nullptr_t) const
+		{
+			this->assign("null");
+		}
+		void operator=(char const *value) const
+		{
+			this->assign(value == nullptr ? "null" : quote(value));
+		}
+		void operator=(std::string const &value) const
+		{
+			this->assign(quote(value));
+		}
+		template<class T,
+		         std::enable_if_t<std::is_integral_v<T> && !std::is_same_v<T, bool>, int> = 0>
+		void operator=(T value) const
+		{
+			this->assign(std::to_string(value));
+		}
+	};
+
+	explicit JsonObject(std::vector<std::pair<std::string, std::string>> *entries)
+	    : entries_(entries)
+	{
+	}
+
+	Field operator[](char const *key) const
+	{
+		return Field{ this->entries_, key };
+	}
+
+private:
+	std::vector<std::pair<std::string, std::string>> *entries_;
+};
+
+namespace esphome::json
+{
+class SerializationBuffer
+{
+public:
+	explicit SerializationBuffer(std::string data) : data_(std::move(data))
+	{
+	}
+	char const *c_str() const
+	{
+		return this->data_.c_str();
+	}
+	size_t size() const
+	{
+		return this->data_.size();
+	}
+
+private:
+	std::string data_;
+};
+
+template<class F>
+SerializationBuffer build_json(F &&fn)
+{
+	std::vector<std::pair<std::string, std::string>> entries;
+	fn(JsonObject(&entries));
+	std::string out = "{";
+	for(size_t i = 0; i < entries.size(); ++i)
+	{
+		if(i != 0)
+			out.push_back(',');
+		out += JsonObject::quote(entries[i].first);
+		out.push_back(':');
+		out += entries[i].second;
+	}
+	out.push_back('}');
+	return SerializationBuffer(std::move(out));
+}
 }

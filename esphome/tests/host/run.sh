@@ -11,7 +11,7 @@ if [[ ${SANITIZE:-0} == 1 ]]; then
 fi
 # All framework doubles live in support.h; generate the include-only shims here.
 for header in core/{component,helpers,log}.h \
-    components/{binary_sensor/binary_sensor,modbus/modbus,modbus_controller/modbus_controller}.h \
+    components/{binary_sensor/binary_sensor,json/json_util,modbus/modbus,modbus_controller/modbus_controller}.h \
     components/{sensor/sensor,sha256/sha256,text_sensor/text_sensor,uart/uart}.h \
     components/web_server_base/web_server_base.h; do
     path="$build/stubs/esphome/$header"

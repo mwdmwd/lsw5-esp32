@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "deye_firmware_upgrade.h"
+#include "esphome/components/json/json_util.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/log.h"
 #include "memory_console.h"
@@ -155,19 +156,27 @@ public:
 				return;
 			}
 		}
-		std::ostringstream body;
-		// Strings here are fixed local messages, never reflected user input.
-		body << "{\"job_id\":" << s.jobId << ",\"active\":" << (s.active ? "true" : "false")
-		     << ",\"target\":\"" << (s.dsp ? "dsp1175" : "hmi")
-		     << "\",\"address_unit_bytes\":" << (s.dsp ? 2 : 1)
-		     << ",\"diagnostics_restored\":" << (s.diagnostics_restored ? "true" : "false")
-		     << ",\"complete\":" << (s.complete ? "true" : "false") << ",\"address\":" << s.address
-		     << ",\"length\":" << s.length << ",\"received\":" << s.received
-		     << ",\"unit\":" << unsigned(s.unit) << ",\"elapsed_ms\":" << s.elapsedMs
-		     << ",\"flash_size\":" << s.flashSize << ",\"message\":\"" << s.message
-		     << "\",\"error\":\"" << (error ? error : "") << "\"}";
+		auto const body = json::build_json(
+		    [&](JsonObject root)
+		    {
+			    root["job_id"] = s.jobId;
+			    root["active"] = s.active;
+			    root["target"] = s.dsp ? "dsp1175" : "hmi";
+			    root["address_unit_bytes"] = s.dsp ? 2 : 1;
+			    root["diagnostics_restored"] = s.diagnostics_restored;
+			    root["complete"] = s.complete;
+			    root["address"] = s.address;
+			    root["length"] = s.length;
+			    root["received"] = s.received;
+			    root["unit"] = unsigned(s.unit);
+			    root["elapsed_ms"] = s.elapsedMs;
+			    root["flash_size"] = s.flashSize;
+			    root["message"] = s.message;
+			    root["error"] = error ? error : "";
+		    });
 		// ESPHome 2026.6's IDF adapter maps 202 (and 400) to 500. Use supported codes.
-		auto *response = request->beginResponse(error ? 409 : 200, "application/json", body.str());
+		auto *response =
+		    request->beginResponse(error ? 409 : 200, "application/json", body.c_str());
 		readback_headers(response);
 		request->send(response);
 	}

@@ -2,6 +2,7 @@
 #include "deye_firmware_upgrade.h"
 #include "modbus_console.h"
 
+#include "esphome/components/json/json_util.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 
 #include <cctype>
@@ -139,19 +140,29 @@ public:
 		auto const s = this->parent_->raw_modbus_snapshot();
 		bool const have_crc = !s.active && s.response.size() >= 4;
 		bool const crc_valid = have_crc && crc16_modbus(s.response.data(), s.response.size()) == 0;
-		std::ostringstream body;
-		// Only fixed messages and formatted bytes enter JSON; no user text is reflected.
-		body << std::boolalpha << "{\"request_id\":" << s.request_id << ",\"active\":" << s.active
-		     << ",\"sent\":" << s.sent << ",\"timed_out\":" << s.timed_out
-		     << ",\"cancelled\":" << s.cancelled << ",\"overflow\":" << s.overflow
-		     << ",\"elapsed_ms\":" << s.elapsed_ms << ",\"timeout_ms\":" << s.timeout_ms
-		     << ",\"request\":\"" << raw_modbus_format(s.request) << "\",\"response\":\""
-		     << raw_modbus_format(s.response)
-		     << "\",\"crc_valid\":" << (have_crc ? (crc_valid ? "true" : "false") : "null")
-		     << ",\"message\":\"" << s.message << "\",\"error\":\"" << (error ? error : "")
-		     << "\"}";
+		auto const body = json::build_json(
+		    [&](JsonObject root)
+		    {
+			    root["request_id"] = s.request_id;
+			    root["active"] = s.active;
+			    root["sent"] = s.sent;
+			    root["timed_out"] = s.timed_out;
+			    root["cancelled"] = s.cancelled;
+			    root["overflow"] = s.overflow;
+			    root["elapsed_ms"] = s.elapsed_ms;
+			    root["timeout_ms"] = s.timeout_ms;
+			    root["request"] = raw_modbus_format(s.request);
+			    root["response"] = raw_modbus_format(s.response);
+			    if(have_crc)
+				    root["crc_valid"] = crc_valid;
+			    else
+				    root["crc_valid"] = nullptr;
+			    root["message"] = s.message;
+			    root["error"] = error ? error : "";
+		    });
 		// Use status codes supported by ESPHome's ESP-IDF web adapter.
-		auto *response = request->beginResponse(error ? 409 : 200, "application/json", body.str());
+		auto *response =
+		    request->beginResponse(error ? 409 : 200, "application/json", body.c_str());
 		raw_modbus_headers(response);
 		request->send(response);
 	}
