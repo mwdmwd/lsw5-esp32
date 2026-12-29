@@ -111,8 +111,8 @@ public:
 		{
 			auto *response =
 			    request->beginResponse(200, "text/html; charset=utf-8",
-				                       reinterpret_cast<uint8_t const *>(MODBUS_CONSOLE_HTML),
-				                       sizeof(MODBUS_CONSOLE_HTML) - 1);
+			                           reinterpret_cast<uint8_t const *>(MODBUS_CONSOLE_HTML),
+			                           sizeof(MODBUS_CONSOLE_HTML) - 1);
 			raw_modbus_headers(response);
 			request->send(response);
 			return;
@@ -286,9 +286,9 @@ void DeyeFirmwareUpgrade::service_raw_modbus_(uint32_t now)
 		this->finish_raw_modbus_(this->raw_modbus_cancel_ ? "Cancelled; captured bytes retained."
 		                         : s.overflow
 		                             ? "Reply exceeded 256 bytes; truncated capture retained."
-								 : s.timed_out ? "Reply timed out; captured bytes retained."
-								 : crc_valid   ? "Reply received."
-									           : "Reply received with incomplete or invalid CRC.");
+		                         : s.timed_out ? "Reply timed out; captured bytes retained."
+		                         : crc_valid   ? "Reply received."
+		                                       : "Reply received with incomplete or invalid CRC.");
 		return;
 	}
 	if(raw_modbus_due(now, this->raw_modbus_deadline_))
