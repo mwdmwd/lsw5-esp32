@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "web_footer.h"
+
 namespace esphome::deye_firmware_upgrade
 {
-static constexpr char MEMORY_CONSOLE_HTML[] = R"HTML(<!doctype html>
+static constexpr auto MEMORY_CONSOLE_HTML = with_page_footer(R"HTML(<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -24,10 +26,7 @@ static constexpr char MEMORY_CONSOLE_HTML[] = R"HTML(<!doctype html>
   </head>
   <body>
     <h1>Inverter memory console</h1>
-    <p>
-      <a href="/">ESPHome</a> | <a href="/firmware">Firmware</a> | <a href="/modbus">Modbus console</a>
-      | <span id="unit">Connecting…</span>
-    </p>
+    <p id="unit">Connecting…</p>
     <p>
       <label for="target">Read from: </label>
       <select id="target">
@@ -327,6 +326,5 @@ async function poll() {
 updateTarget();
 poll();
     </script>
-  </body>
-</html>)HTML";
+)HTML");
 } // namespace esphome::deye_firmware_upgrade

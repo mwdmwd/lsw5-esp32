@@ -90,9 +90,8 @@ public:
 		if(url == "/memory")
 		{
 			auto *response =
-			    request->beginResponse(200, "text/html; charset=utf-8",
-			                           reinterpret_cast<uint8_t const *>(MEMORY_CONSOLE_HTML),
-			                           sizeof(MEMORY_CONSOLE_HTML) - 1);
+			    request->beginResponse(200, "text/html; charset=utf-8", MEMORY_CONSOLE_HTML.data(),
+			                           MEMORY_CONSOLE_HTML.size());
 			readback_headers(response);
 			request->send(response);
 			return;

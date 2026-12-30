@@ -126,9 +126,8 @@ public:
 		if(url == "/uart-test")
 		{
 			auto *response =
-			    request->beginResponse(200, "text/html; charset=utf-8",
-			                           reinterpret_cast<uint8_t const *>(UART_TEST_PAGE_HTML),
-			                           sizeof(UART_TEST_PAGE_HTML) - 1);
+			    request->beginResponse(200, "text/html; charset=utf-8", UART_TEST_PAGE_HTML.data(),
+			                           UART_TEST_PAGE_HTML.size());
 			uart_test_headers(response);
 			request->send(response);
 			return;

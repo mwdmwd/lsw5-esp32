@@ -111,9 +111,8 @@ public:
 		if(url == "/modbus")
 		{
 			auto *response =
-			    request->beginResponse(200, "text/html; charset=utf-8",
-			                           reinterpret_cast<uint8_t const *>(MODBUS_CONSOLE_HTML),
-			                           sizeof(MODBUS_CONSOLE_HTML) - 1);
+			    request->beginResponse(200, "text/html; charset=utf-8", MODBUS_CONSOLE_HTML.data(),
+			                           MODBUS_CONSOLE_HTML.size());
 			raw_modbus_headers(response);
 			request->send(response);
 			return;

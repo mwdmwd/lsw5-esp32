@@ -21,6 +21,8 @@
 namespace esphome::deye_firmware_upgrade
 {
 
+std::string html_escape(std::string const &input);
+
 enum class UpgradeState : uint8_t
 {
 	EMPTY,

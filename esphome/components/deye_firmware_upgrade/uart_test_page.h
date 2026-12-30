@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include "web_footer.h"
+
 namespace esphome::deye_firmware_upgrade
 {
-static constexpr char UART_TEST_PAGE_HTML[] = R"HTML(<!doctype html>
+static constexpr auto UART_TEST_PAGE_HTML = with_page_footer(R"HTML(<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
@@ -38,9 +40,6 @@ static constexpr char UART_TEST_PAGE_HTML[] = R"HTML(<!doctype html>
   </head>
   <body>
     <h1>Logger UART test</h1>
-    <p>
-      <a href="/">ESPHome</a> | <a href="/firmware">Firmware</a> | <a href="/memory">Memory console</a> | <a href="/modbus">Modbus console</a>
-    </p>
     <p id="error" role="alert"></p>
     <fieldset>
       <legend>Parameters</legend>
@@ -351,6 +350,5 @@ document.querySelectorAll('.preset').forEach(button => button.addEventListener('
 $('clearLog').addEventListener('click', () => { $('terminal').textContent = ''; });
 poll();
     </script>
-  </body>
-</html>)HTML";
+)HTML");
 } // namespace esphome::deye_firmware_upgrade
