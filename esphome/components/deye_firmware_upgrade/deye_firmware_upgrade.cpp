@@ -550,11 +550,23 @@ void DeyeFirmwareUpgrade::loop()
 	}
 }
 
-void DeyeFirmwareUpgrade::begin_transport_(uint32_t now)
+void DeyeFirmwareUpgrade::pause_pollers_()
 {
 	if(this->event_monitor_ != nullptr)
 		this->event_monitor_->stop_poller();
 	this->modbus_controller_->stop_poller();
+}
+
+bool DeyeFirmwareUpgrade::bus_idle_() const
+{
+	return this->modbus_controller_->get_command_queue_length() == 0 &&
+	       this->modbus_->tx_buffer_empty() &&
+	       !this->modbus_->tx_blocked();
+}
+
+void DeyeFirmwareUpgrade::begin_transport_(uint32_t now)
+{
+	this->pause_pollers_();
 	this->transport_phase_ = TransportPhase::QUIESCING;
 	this->phase_deadline_ = now + QUIESCE_TIMEOUT_MS;
 	this->set_state_(
@@ -564,9 +576,7 @@ void DeyeFirmwareUpgrade::begin_transport_(uint32_t now)
 
 void DeyeFirmwareUpgrade::service_quiescing_(uint32_t now)
 {
-	if(this->modbus_controller_->get_command_queue_length() == 0 &&
-	   this->modbus_->tx_buffer_empty() &&
-	   !this->modbus_->tx_blocked())
+	if(this->bus_idle_())
 	{
 		this->take_bus_();
 		this->activation_attempt_ = 0;

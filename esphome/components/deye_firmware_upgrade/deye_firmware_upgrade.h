@@ -192,6 +192,8 @@ protected:
 
 	void begin_transport_(uint32_t now);
 	void service_quiescing_(uint32_t now);
+	void pause_pollers_();
+	bool bus_idle_() const;
 	void take_bus_();
 	void restore_bus_(bool restartPollers = true);
 	void drain_uart_();

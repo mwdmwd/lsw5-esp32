@@ -2,15 +2,13 @@
 #include "deye_firmware_upgrade.h"
 
 #ifdef USE_DEYE_UART_TEST
+#include "logger_uart.h"
 #include "uart_test_page.h"
 
 #include "esphome/components/json/json_util.h"
-#include "esphome/components/uart/uart_component_esp_idf.h"
 #include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/log.h"
 
-#include <driver/uart.h>
-#include <esp_rom_crc.h>
 #include <iterator>
 
 namespace esphome::deye_firmware_upgrade
@@ -46,57 +44,6 @@ static void uart_test_headers(AsyncWebServerResponse *response)
 	    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
 	    "connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
 }
-
-// Keep the existing ESPHome UART driver, RX ring, and pin routing during the run.
-struct TestPort
-{
-	uart_port_t port;
-
-	uint32_t now() const
-	{
-		return millis();
-	}
-
-	void pause(unsigned ms)
-	{
-		vTaskDelay(pdMS_TO_TICKS(ms));
-	}
-
-	void clear()
-	{
-		uart_flush_input(this->port);
-	}
-
-	bool drain()
-	{
-		return uart_wait_tx_done(this->port, pdMS_TO_TICKS(350)) == ESP_OK;
-	}
-
-	bool speed(uint32_t baud, uint32_t &actual)
-	{
-		if(uart_set_baudrate(this->port, baud) != ESP_OK ||
-		   uart_get_baudrate(this->port, &actual) != ESP_OK)
-			return false;
-		this->clear();
-		return actual >= baud - baud / 50 && actual <= baud + baud / 50;
-	}
-
-	bool write(uint8_t const *data, size_t size)
-	{
-		return uart_write_bytes(this->port, data, size) == static_cast<int>(size);
-	}
-
-	size_t read(uint8_t *data, size_t size, uint32_t timeout)
-	{
-		int const n = uart_read_bytes(this->port, data, size, pdMS_TO_TICKS(timeout));
-		return n > 0 ? static_cast<size_t>(n) : 0;
-	}
-
-	uint32_t update_crc(uint32_t crc, uint8_t const *data, size_t size)
-	{
-		return esp_rom_crc32_le(crc, data, size);
-	}
-};
 
 class UartTestRequestHandler final : public AsyncWebHandler
 {
@@ -232,9 +179,7 @@ void DeyeFirmwareUpgrade::service_uart_test_(uint32_t now)
 	LockGuard lock(this->mutex_);
 	if(!this->test_quiescing_)
 	{
-		if(this->event_monitor_ != nullptr)
-			this->event_monitor_->stop_poller();
-		this->modbus_controller_->stop_poller();
+		this->pause_pollers_();
 		this->test_quiescing_ = true;
 	}
 	if(!this->test_running_)
@@ -242,9 +187,7 @@ void DeyeFirmwareUpgrade::service_uart_test_(uint32_t now)
 		// The web task can accept the test one tick after loop() sampled now.
 		if(uart_test_due(now, this->test_start_ + QUIESCE_TIMEOUT_MS))
 			this->uart_test_.message = "Timed out waiting for Modbus.";
-		else if(this->modbus_controller_->get_command_queue_length() != 0 ||
-		        !this->modbus_->tx_buffer_empty() ||
-		        this->modbus_->tx_blocked())
+		else if(!this->bus_idle_())
 			return;
 		else
 		{
@@ -270,7 +213,7 @@ void DeyeFirmwareUpgrade::uart_worker_(void *context)
 	auto *self = static_cast<DeyeFirmwareUpgrade *>(context);
 	auto job = self->uart_test_snapshot();
 	auto *uart = static_cast<uart::IDFUARTComponent *>(self->parent_);
-	TestPort port{ static_cast<uart_port_t>(uart->get_hw_serial_number()) };
+	LoggerUart port{ static_cast<uart_port_t>(uart->get_hw_serial_number()) };
 	job.run(port, self->readbackUnit_);
 	uint32_t actual = 0;
 	if(!port.speed(UartTest::BASE_BAUD, actual))
