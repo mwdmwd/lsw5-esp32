@@ -49,6 +49,11 @@ A wrong image or interrupted update can leave the inverter unbootable.</section>
 
 	page << "<section><h2>Status</h2><p><strong>" << html_escape(status.state_name)
 	     << "</strong>: " << html_escape(status.message) << "</p>";
+#ifdef USE_DEYE_HMI_RECOVERY
+	if(status.recovery_active)
+		page << "<p>MCU1 recovery owns the logger UART. See "
+		        "<a href=/recovery>MCU1 recovery</a>.</p>";
+#endif
 	if(status.total_blocks != 0)
 		page << "<progress max=" << status.total_blocks << " value=" << status.acknowledged_blocks
 		     << "></progress><p>" << status.acknowledged_blocks << " / " << status.total_blocks

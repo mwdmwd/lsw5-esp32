@@ -2,25 +2,149 @@
 #include "deye_firmware_upgrade.h"
 
 #ifdef USE_DEYE_HMI_RECOVERY
+#include "hmi_recovery_page.h"
 #ifdef ESP_PLATFORM
 #include "logger_uart.h"
 #endif
 
+#include "esphome/components/web_server_base/web_server_base.h"
 #include "esphome/core/log.h"
 
 namespace esphome::deye_firmware_upgrade
 {
 
 static char const *const RECOVERY_TAG = "hmi_recovery";
+static constexpr char RECOVERY_PATH[] = "/recovery";
+static constexpr char RECOVERY_UPLOAD_PATH[] = "/recovery/upload";
 
 static bool recovery_due(uint32_t now, uint32_t deadline)
 {
 	return static_cast<int32_t>(now - deadline) >= 0;
 }
 
+static std::string recovery_url(AsyncWebServerRequest *request)
+{
+	char buffer[AsyncWebServerRequest::URL_BUF_SIZE];
+	return request->url_to(buffer);
+}
+
+static void recovery_send_html(AsyncWebServerRequest *request, int status_code,
+                               std::string const &html)
+{
+	auto *response = request->beginResponse(status_code, "text/html; charset=utf-8", html);
+	response->addHeader("Cache-Control", "no-store");
+	response->addHeader("X-Content-Type-Options", "nosniff");
+	response->addHeader("Content-Security-Policy",
+	                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+	                    "base-uri 'none'; frame-ancestors 'none'");
+	response->addHeader("Connection", "close");
+	request->send(response);
+}
+
+class HmiRecoveryRequestHandler final : public AsyncWebHandler
+{
+public:
+	explicit HmiRecoveryRequestHandler(DeyeFirmwareUpgrade *parent) : parent_(parent)
+	{
+	}
+
+	bool canHandle(AsyncWebServerRequest *request) const override
+	{
+		auto const url = recovery_url(request);
+		if(url == RECOVERY_PATH)
+			return request->method() == HTTP_GET || request->method() == HTTP_POST;
+		return request->method() == HTTP_POST && url == RECOVERY_UPLOAD_PATH;
+	}
+
+	bool isRequestHandlerTrivial() const override
+	{
+		return false;
+	}
+
+	void handleUpload(AsyncWebServerRequest *request, std::string const &filename, size_t index,
+	                  uint8_t *data, size_t length, bool final) override
+	{
+		if(request->method() != HTTP_POST || recovery_url(request) != RECOVERY_UPLOAD_PATH)
+			return;
+		if(index == 0 && data == nullptr && !final)
+		{
+			if(!this->parent_->begin_upload(request, filename, 1, request->contentLength()))
+			{
+				if(this->upload_request_ == request)
+					this->upload_ok_ = false;
+				return;
+			}
+			this->upload_request_ = request;
+			this->upload_ok_ = true;
+			this->upload_complete_ = false;
+		}
+		if(this->upload_request_ != request || !this->upload_ok_)
+			return;
+		if(this->upload_complete_)
+		{
+			this->upload_ok_ = false;
+			return;
+		}
+		if(length != 0)
+			this->upload_ok_ = this->parent_->append_upload(request, index, data, length);
+		if(final)
+			this->upload_complete_ = this->upload_ok_;
+	}
+
+	void handleRequest(AsyncWebServerRequest *request) override
+	{
+		auto const url = recovery_url(request);
+		char const *error = nullptr;
+		bool upload_failed = false;
+
+		if(request->method() == HTTP_POST && url == RECOVERY_UPLOAD_PATH)
+		{
+			bool ok =
+			    this->upload_request_ == request && this->upload_ok_ && this->upload_complete_;
+			if(ok)
+				ok = this->parent_->finish_upload(request);
+			else
+				this->parent_->abort_upload(request);
+			if(this->upload_request_ == request)
+			{
+				this->upload_request_ = nullptr;
+				this->upload_ok_ = false;
+				this->upload_complete_ = false;
+			}
+			upload_failed = !ok;
+		}
+		else if(request->method() == HTTP_POST)
+		{
+			error = this->parent_->request_recovery(
+			    request->arg("action"), request->arg("recovery_token"), request->arg("sha256"),
+			    request->arg("confirmation_token"), request->arg("confirm"));
+		}
+
+		auto const status = this->parent_->snapshot();
+		std::string escaped_error;
+		if(error != nullptr)
+			escaped_error = error;
+		else if(upload_failed)
+			escaped_error = status.state == UpgradeState::ERROR
+			                    ? html_escape(status.message)
+			                    : "Upload refused; another operation is active.";
+
+		bool const ok = !upload_failed && error == nullptr;
+		recovery_send_html(request, ok ? 200 : 409,
+		                   recovery_page(status, html_escape(status.filename), escaped_error));
+	}
+
+private:
+	DeyeFirmwareUpgrade *parent_;
+	void const *upload_request_{ nullptr };
+	bool upload_ok_{ false };
+	bool upload_complete_{ false };
+};
+
 void DeyeFirmwareUpgrade::setup_recovery_()
 {
 	this->recovery_token_ = generate_token_();
+	web_server_base::global_web_server_base->add_handler(new HmiRecoveryRequestHandler(this));
 }
 
 void DeyeFirmwareUpgrade::fill_recovery_snapshot_locked_(UpgradeSnapshot &result) const

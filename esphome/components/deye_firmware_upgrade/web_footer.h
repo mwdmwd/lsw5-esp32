@@ -17,6 +17,9 @@ inline constexpr std::string_view PAGE_FOOTER =
 #ifdef USE_DEYE_UART_TEST
     R"( | <a href="/uart-test">UART test</a>)"
 #endif
+#ifdef USE_DEYE_HMI_RECOVERY
+    R"( | <a href="/recovery">MCU1 recovery</a>)"
+#endif
     "</p></nav></body></html>";
 
 // Keep each static page in flash as one response buffer, without a trailing NUL.

@@ -156,6 +156,9 @@ struct Device
 	modbus_controller::ModbusController controller;
 	PollingComponent monitor;
 	DeyeFirmwareUpgrade u;
+	AsyncWebHandler *firmware_web;
+	AsyncWebHandler *web;
+
 	Device()
 	{
 		u.set_modbus(&bus);
@@ -164,6 +167,17 @@ struct Device
 		auto &handlers = web_server_base::test_base.handlers;
 		handlers.clear();
 		u.setup();
+		firmware_web = handlers.front().get();
+		web = handlers.back().get();
+	}
+
+	UpgradeSnapshot stage(uint8_t target = 1)
+	{
+		auto bytes = image(32);
+		CHECK(u.begin_upload(this, "<hmi>.bin", target, bytes.size() + 200));
+		CHECK(u.append_upload(this, 0, bytes.data(), bytes.size()));
+		CHECK(u.finish_upload(this));
+		return u.snapshot();
 	}
 
 	bool request(std::string const &action, UpgradeSnapshot const &s,
@@ -258,6 +272,99 @@ TEST(recovery_incomplete_does_not_resume_polling)
 	Port end;
 	end.no_success = true;
 	CHECK(end.run().phase == Phase::HELD);
+}
+
+TEST(recovery_web_staging_and_test_run_do_not_program_the_hmi)
+{
+	Device d;
+	AsyncWebServerRequest req;
+	req.verb = HTTP_POST;
+	req.url = "/recovery/upload";
+	req.args.clear();
+	auto bytes = image(32);
+	req.content_length = bytes.size() + 256;
+	CHECK(!d.firmware_web->canHandle(&req));
+	CHECK(d.web->canHandle(&req));
+	d.web->handleUpload(&req, "HMI.bin", 0, nullptr, 0, false);
+	d.web->handleUpload(&req, "HMI.bin", 0, bytes.data(), bytes.size(), true);
+	d.web->handleRequest(&req);
+	CHECK(req.response->status == 200);
+	CHECK(req.response->body.find("Arm test run") != std::string::npos);
+	CHECK(req.response->body.find("ERASE MCU1") != std::string::npos);
+	CHECK(req.response->body.find("Start inverter transfer") == std::string::npos);
+	auto s = d.u.snapshot();
+	CHECK(!s.active && s.recovery_compatible && d.u.tx.empty());
+	CHECK(d.u.request_recovery("probe", "", "", "", "") != nullptr);
+	CHECK(d.u.request_recovery("probe", s.recovery_token, "", "", "") == nullptr);
+	d.u.loop();
+	CHECK(!d.bus.enabled && !d.u.snapshot().recovery.restore);
+	d.u.recovery_.phase = Phase::PASSED;
+	d.u.loop();
+	CHECK(d.bus.enabled && d.controller.enabled && d.controller.polling && d.monitor.polling);
+	CHECK(d.u.snapshot().has_verified_image);
+
+	bytes.back() ^= 1;
+	d.web->handleUpload(&req, "bad.bin", 0, nullptr, 0, false);
+	d.web->handleUpload(&req, "bad.bin", 0, bytes.data(), bytes.size(), true);
+	d.web->handleRequest(&req);
+	CHECK(req.response->status == 409);
+	CHECK(req.response->body.find("CRC32") != std::string::npos);
+	CHECK(req.response->body.find("ERASE MCU1") == std::string::npos);
+	CHECK(!d.u.snapshot().has_verified_image && !d.u.snapshot().active);
+}
+
+TEST(recovery_web_confirmation_and_exclusive_uart)
+{
+	Device d;
+	auto first = d.stage(2);
+	CHECK(!first.recovery_compatible && !d.request("restore", first, "ERASE MCU1"));
+	auto stale = d.stage();
+	auto s = d.stage();
+	CHECK(s.recovery_compatible && !d.request("restore", stale, "ERASE MCU1"));
+	CHECK(!d.request("restore", s, "YES"));
+	AsyncWebServerRequest req;
+	req.verb = HTTP_GET;
+	req.url = "/recovery";
+	req.args = { { "action", "restore" },
+	             { "confirm", "ERASE MCU1" },
+	             { "sha256", s.sha256 },
+	             { "confirmation_token", s.confirmation_token },
+	             { "recovery_token", s.recovery_token } };
+	CHECK(!d.firmware_web->canHandle(&req));
+	CHECK(d.web->canHandle(&req));
+	d.web->handleRequest(&req);
+	CHECK(!d.u.snapshot().active && req.response->body.find("&lt;hmi&gt;") != std::string::npos);
+	req.verb = HTTP_POST;
+	d.web->handleRequest(&req);
+	CHECK(req.response->status == 200 && d.u.snapshot().active);
+	d.web->handleRequest(&req);
+	CHECK(req.response->status == 409);
+	d.bus.blocked = true;
+	d.u.loop();
+	CHECK(!d.monitor.polling && d.bus.enabled);
+	d.bus.blocked = false;
+	d.u.loop();
+	CHECK(!d.bus.enabled && !d.controller.enabled && !d.controller.polling);
+	s = d.u.snapshot();
+	CHECK(!d.u.clear_staged(s.sha256, s.confirmation_token));
+	CHECK(!d.u.request_start(s.sha256, s.confirmation_token));
+	CHECK(!d.u.begin_upload(&d, "other", 1, 8192));
+	d.u.abort_upload(nullptr);
+	d.u.abort_upload(&req);
+	CHECK(d.u.snapshot().recovery_compatible);
+	CHECK(d.u.request_memory_read(0x0800c000, 8) != nullptr);
+	CHECK(d.u.request_raw_modbus("01", true, 1000) != nullptr);
+	auto job = s.recovery;
+	job.phase = Phase::ERASING;
+	CHECK(d.u.publish_recovery_(job));
+	CHECK(!d.request("cancel", s));
+	job.phase = Phase::HELD;
+	CHECK(d.u.publish_recovery_(job));
+	d.u.loop();
+	CHECK(!d.bus.enabled && !d.monitor.polling && !d.request("resume", s));
+	CHECK(d.request("resume", s, "RESUME"));
+	d.u.loop();
+	CHECK(!d.u.snapshot().active && d.bus.enabled && d.monitor.polling && d.controller.enabled);
 }
 
 TEST(recovery_cancel_and_quiesce_failure)

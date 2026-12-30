@@ -171,6 +171,7 @@ TEST(quiesce_timeout_does_not_activate)
 	CHECK(r.u.snapshot().state == UpgradeState::ERROR && r.u.tx.empty());
 	CHECK(r.controller.polling && r.monitor.polling && r.bus.enabled);
 }
+
 TEST(http_upload_hmi_transfer_and_replay_rejection)
 {
 	Rig r;

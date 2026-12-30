@@ -19,6 +19,7 @@ AUTO_LOAD = ["json", "sha256"]
 MULTI_CONF = False
 
 CONF_UART_TEST = "uart_test"
+CONF_HMI_RECOVERY = "hmi_recovery"
 CONF_READBACK_FLASH_SIZE = "readback_flash_size"
 CONF_READBACK_UNIT_ADDRESS = "readback_unit_address"
 CONF_MAX_FIRMWARE_SIZE = "max_firmware_size"
@@ -44,6 +45,7 @@ CONFIG_SCHEMA = cv.All(
             ),
             cv.Optional(CONF_READBACK_UNIT_ADDRESS, default=1): cv.int_range(min=1, max=247),
             cv.Optional(CONF_UART_TEST, default=False): cv.boolean,
+            cv.Optional(CONF_HMI_RECOVERY, default=False): cv.boolean,
             cv.Optional(CONF_EVENT_MONITOR_ID): cv.use_id(cg.PollingComponent),
             cv.Optional(CONF_MAX_FIRMWARE_SIZE, default="2097152 B"): cv.All(
                 cv.validate_bytes, cv.Range(min=1024)
@@ -69,6 +71,8 @@ FINAL_VALIDATE_SCHEMA = uart.final_validate_device_schema(
 async def to_code(config):
     if config[CONF_UART_TEST]:
         cg.add_define("USE_DEYE_UART_TEST")
+    if config[CONF_HMI_RECOVERY]:
+        cg.add_define("USE_DEYE_HMI_RECOVERY")
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await uart.register_uart_device(var, config)
