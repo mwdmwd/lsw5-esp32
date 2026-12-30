@@ -1,6 +1,6 @@
 # Deye inverter firmware upgrade protocol
 
-LSW3/LSW5 loggers and the ESPHome sender upload to the HMI, which stages the image in external SPI flash. It then updates itself or transfers the image to the DSP's resident updater. The new application overwrites the old one. There is no rollback or reply confirming a successful boot.
+LSW3/LSW5 loggers and the ESPHome sender upload to the HMI, which stages the image in external SPI flash. It then updates itself or transfers the image to the DSP's bootloader. The new application overwrites the old one. There is no rollback or reply confirming a successful boot.
 
 ## Activation and packets
 
@@ -42,24 +42,24 @@ HMI selectors are `01 ff ff`; DSP selectors are `ff ff 05`. Padding after the tr
 | MCU1/HMI | 30,721–511,999 bytes | 31,744–512,000 bytes |
 | MCU2/DSP | 10,241–511,999 bytes | 11,264–512,000 bytes |
 
-The DSP 1172/1175 resident updater programs word addresses `0x84000..0xBFFFF`: **480 KiB**, less than C059's 500 KiB staging limit. The ESPHome uploader checks alignment, trailer, and CRC32, and calculates SHA-256 for comparison. `max_firmware_size` limits PSRAM allocation; it does not check target capacity or model compatibility.
+The DSP bootloader programs word addresses `0x84000..0xBFFFF`: **480 KiB**, less than C059's 500 KiB staging limit. The ESPHome uploader checks alignment, trailer, and CRC32, and calculates SHA-256 for comparison.
 
 ## Completion
 
 After EOT, C059 checks the image's length and CRC32:
 
-* MCU1 success: schedules its own update and resets; silence is expected.
+* MCU1 success: schedules its own update and resets with no acknowledgment.
 * MCU2 success: ACK (`0x06`), then a second internal XMODEM transfer to the DSP.
 * Rejection: NAK (`0x15`).
 
-**External transfer complete** means delivery to the HMI. DSP programming takes additional minutes. The sender cannot confirm that the target application booted.
+**External transfer complete** means delivery to the HMI. DSP programming takes a few additional minutes, as it also runs at 9600 bps.
 
 ## Emulator and original logger
 
-The fake inverter checks and saves incoming blocks, handles duplicates, and keeps partial transfers. It does not simulate flash programming or HMI-to-DSP transfer. Modbus resumes afterward; version registers stay unchanged.
+The fake inverter checks and saves incoming blocks, handles duplicates, and keeps partial transfers. It does not simulate flash programming or HMI-to-DSP transfer. Modbus resumes afterward with version registers unchanged.
 
-LSW5 also checks filename metadata; use a short name such as `MCU2.bin`. Cloud progress does not confirm delivery to the UART. Compare [download captures](hotspot/README.md#firmware-download-capture) with the emulator's received files.
+LSW5 checks the filename to select the target; you can use a short name such as `MCU1.bin` or `MCU2.bin`.
 
-LSW5 `LSW5_32_5406_SS_04_00.00.00.11` does not authenticate its HTTPS download server; its cloud-control TLS connection does. The capture proxy saves downloads unchanged. Other logger versions may differ.
+LSW5 `LSW5_32_5406_SS_04_00.00.00.11` does not authenticate its HTTPS download server but does authenticate its cloud-control TLS connection. Other logger versions may differ.
 
-The `Update-LCD` / 115200-baud path is not implemented.
+The `Update-LCD` / 115200-baud path is not implemented in the emulator.
