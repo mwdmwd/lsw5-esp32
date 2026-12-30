@@ -160,7 +160,7 @@ C059 refreshes the DSP cache about every two seconds, so shorter events can stil
 
 ### Optional logger UART test
 
-Include [esphome/uart-test.yaml](esphome/uart-test.yaml) alongside [esphome/lsw5-esp32.yaml](esphome/lsw5-esp32.yaml) and pair it with a Dysplay `uart-test.conf` build to add `http://<device-address>/uart-test` (omitted from the default build). It switches the inverter UART between 9600 and a selectable test rate (115200 through 2500000 baud) for a single RAM-only pattern burst (1 B–1 MiB) in either direction, then restores 9600 and compares byte counts, IEEE CRC32, and HMI receiver counters.
+Include [esphome/packages/uart-test.yaml](esphome/packages/uart-test.yaml) alongside [esphome/lsw5-esp32.yaml](esphome/lsw5-esp32.yaml) and pair it with a Dysplay `uart-test.conf` build to add `http://<device-address>/uart-test` (omitted from the default build). It switches the inverter UART between 9600 and a selectable test rate (115200 through 2500000 baud) for a single RAM-only pattern burst (1 B–1 MiB) in either direction, then restores 9600 and compares byte counts, IEEE CRC32, and HMI receiver counters.
 
 Inverter polling pauses while a test runs; only one UART test, memory capture, raw Modbus request, or firmware transfer can run at a time. The page polls `GET /uart-test/status` and starts runs with `POST /uart-test/start` (`baud`, `direction=tx|rx`, `bytes=1..1048576`).
 
