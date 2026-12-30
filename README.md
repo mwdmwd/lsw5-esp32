@@ -164,6 +164,12 @@ Include [esphome/packages/uart-test.yaml](esphome/packages/uart-test.yaml) along
 
 Inverter polling pauses while a test runs; only one UART test, memory capture, raw Modbus request, or firmware transfer can run at a time. The page polls `GET /uart-test/status` and starts runs with `POST /uart-test/start` (`baud`, `direction=tx|rx`, `bytes=1..1048576`).
 
+### Optional MCU1 bootloader recovery
+
+Include [esphome/packages/hmi-recovery.yaml](esphome/packages/hmi-recovery.yaml) alongside [esphome/lsw5-esp32.yaml](esphome/lsw5-esp32.yaml) to add `http://<device-address>/recovery` (omitted from the default build). It speaks to the 512 KiB HMI's second-stage serial bootloader at 115200 baud, 8N1, and can recover a blank application as long as the bootloader runs when the HMI resets.
+
+Prefer `/firmware` at 9600 baud while the HMI application works. See [esphome/hmi-recovery.md](esphome/hmi-recovery.md) for test run and restore instructions.
+
 ## Source formatting
 
 Use `make format` or `make format-check`. Requires clang-format, Ruff, and Python 3 with PyYAML; C++ lambdas in the ESPHome YAML are included.

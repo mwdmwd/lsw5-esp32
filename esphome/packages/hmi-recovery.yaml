@@ -1,0 +1,3 @@
+# Optional package enabling /recovery alongside lsw5-esp32.yaml.
+deye_firmware_upgrade:
+  hmi_recovery: true
