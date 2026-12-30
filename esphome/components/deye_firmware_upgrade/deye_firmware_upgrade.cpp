@@ -193,6 +193,14 @@ DeyeFirmwareUpgrade::~DeyeFirmwareUpgrade()
 	this->free_firmware_locked_();
 }
 
+std::array<char, 33> DeyeFirmwareUpgrade::generate_token_()
+{
+	std::array<char, 33> token{};
+	for(size_t index = 0; index < 4; index++)
+		snprintf(token.data() + index * 8, 9, "%08" PRIx32, random_uint32());
+	return token;
+}
+
 void DeyeFirmwareUpgrade::setup()
 {
 	auto *base = web_server_base::global_web_server_base;
@@ -200,6 +208,7 @@ void DeyeFirmwareUpgrade::setup()
 	this->setup_memory_readback_();
 	this->setup_raw_modbus_();
 	this->setup_uart_test_();
+	this->setup_recovery_();
 }
 
 void DeyeFirmwareUpgrade::dump_config()
@@ -321,8 +330,7 @@ void DeyeFirmwareUpgrade::renew_confirmation_token_locked_()
 {
 	// Bind the form to this staging/attempt, not just bytes shared by both targets.
 	// Rotate on staging and acceptance; a failed attempt needs a fresh status page.
-	for(size_t index = 0; index < 4; index++)
-		snprintf(this->confirmation_token_.data() + index * 8, 9, "%08" PRIx32, random_uint32());
+	this->confirmation_token_ = generate_token_();
 }
 
 bool DeyeFirmwareUpgrade::validate_uploaded_image_locked_()
@@ -433,6 +441,7 @@ UpgradeSnapshot DeyeFirmwareUpgrade::snapshot()
 	                this->upload_owner_ != nullptr ||
 	                this->memoryRead_.active ||
 	                this->diagnostic_active_();
+	this->fill_recovery_snapshot_locked_(result);
 	return result;
 }
 
@@ -447,6 +456,7 @@ bool DeyeFirmwareUpgrade::reject_image_locked_(std::string const &message)
 
 void DeyeFirmwareUpgrade::free_firmware_locked_()
 {
+	this->reset_recovery_locked_();
 	if(this->firmware_ != nullptr)
 	{
 		RAMAllocator<uint8_t> allocator(RAMAllocator<uint8_t>::ALLOC_EXTERNAL);
@@ -487,12 +497,19 @@ void DeyeFirmwareUpgrade::loop()
 	bool readbackActive;
 	bool rawModbusActive;
 	bool uartTestActive;
+	bool recoveryActive;
 	{
 		LockGuard lock(this->mutex_);
 		state = this->state_;
 		readbackActive = this->memoryRead_.active;
 		rawModbusActive = this->raw_modbus_.active;
 		uartTestActive = this->uart_test_active_();
+		recoveryActive = this->hmi_recovery_active_();
+	}
+	if(recoveryActive)
+	{
+		this->service_recovery_(now);
+		return;
 	}
 	if(uartTestActive)
 	{

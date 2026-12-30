@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-#ifdef USE_DEYE_UART_TEST
+#if defined(USE_DEYE_HMI_RECOVERY) || defined(USE_DEYE_UART_TEST)
 #include "esphome/components/uart/uart_component_esp_idf.h"
 #include "esphome/core/hal.h"
 

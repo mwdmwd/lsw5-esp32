@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "test.h"
 
-#include "esphome/components/deye_firmware_upgrade/hmi_recovery_wire.h"
+#define protected public
+#include "esphome/components/deye_firmware_upgrade/deye_firmware_upgrade.h"
+#undef protected
+#include "esphome/components/deye_firmware_upgrade/hmi_recovery.cpp"
 
+#ifdef USE_DEYE_HMI_RECOVERY
+using namespace esphome;
 using namespace esphome::deye_firmware_upgrade;
 
 std::vector<uint8_t> image(size_t blocks);
@@ -10,6 +15,7 @@ std::vector<uint8_t> image(size_t blocks);
 namespace
 {
 using Phase = HmiRecovery::Phase;
+bool spawn_ok = true;
 
 // Transcribed from the bootloader.
 constexpr char PROMPT[] =
@@ -143,6 +149,35 @@ struct Port
 		return job;
 	}
 };
+
+struct Device
+{
+	modbus::Modbus bus;
+	modbus_controller::ModbusController controller;
+	PollingComponent monitor;
+	DeyeFirmwareUpgrade u;
+	Device()
+	{
+		u.set_modbus(&bus);
+		u.set_modbus_controller(&controller);
+		u.set_event_monitor(&monitor);
+		auto &handlers = web_server_base::test_base.handlers;
+		handlers.clear();
+		u.setup();
+	}
+
+	bool request(std::string const &action, UpgradeSnapshot const &s,
+	             std::string const &confirm = "")
+	{
+		return u.request_recovery(action, s.recovery_token, s.sha256, s.confirmation_token,
+		                          confirm) == nullptr;
+	}
+};
+}
+
+bool DeyeFirmwareUpgrade::start_recovery_worker_()
+{
+	return spawn_ok;
 }
 
 TEST(recovery_test_run_never_erases)
@@ -224,3 +259,32 @@ TEST(recovery_incomplete_does_not_resume_polling)
 	end.no_success = true;
 	CHECK(end.run().phase == Phase::HELD);
 }
+
+TEST(recovery_cancel_and_quiesce_failure)
+{
+	Device d;
+	auto s = d.u.snapshot();
+	CHECK(d.request("probe", s));
+	CHECK(!d.request("cancel", s));
+	d.u.loop();
+	CHECK(d.request("cancel", d.u.snapshot()));
+	HmiRecovery job;
+	job.phase = Phase::ERASING;
+	CHECK(!d.u.publish_recovery_(job));
+	d.u.recovery_.phase = Phase::FAILED;
+	d.u.loop();
+	CHECK(d.bus.enabled && d.controller.polling && !d.u.snapshot().active);
+	d.bus.empty = false;
+	CHECK(d.request("probe", d.u.snapshot()));
+	d.u.loop();
+	test_now += 60001;
+	d.u.loop();
+	CHECK(!d.u.snapshot().active && d.bus.enabled && d.monitor.polling);
+	d.bus.empty = true;
+	CHECK(d.request("probe", d.u.snapshot()));
+	spawn_ok = false;
+	d.u.loop();
+	spawn_ok = true;
+	CHECK(!d.u.snapshot().active && d.bus.enabled && d.controller.enabled && d.monitor.polling);
+}
+#endif

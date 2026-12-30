@@ -7,6 +7,9 @@
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "protocol.h"
+#ifdef USE_DEYE_HMI_RECOVERY
+#include "hmi_recovery_wire.h"
+#endif
 #ifdef USE_DEYE_UART_TEST
 #include "uart_test_wire.h"
 #endif
@@ -56,6 +59,12 @@ struct UpgradeSnapshot
 	size_t max_firmware_size{ 0 };
 	bool has_verified_image{ false };
 	bool active{ false };
+#ifdef USE_DEYE_HMI_RECOVERY
+	HmiRecovery recovery;
+	std::string recovery_token;
+	bool recovery_active{ false };
+	bool recovery_compatible{ false };
+#endif
 };
 
 // Snapshots keep the PSRAM buffer alive during HTTP sends.
@@ -129,6 +138,12 @@ public:
 	bool request_start(std::string const &sha256, std::string const &confirmation_token);
 	bool clear_staged(std::string const &sha256, std::string const &confirmation_token);
 	UpgradeSnapshot snapshot();
+#ifdef USE_DEYE_HMI_RECOVERY
+	// Returns nullptr on success, otherwise a fixed error string.
+	char const *request_recovery(std::string const &action, std::string const &token,
+	                             std::string const &sha256, std::string const &confirmation_token,
+	                             std::string const &confirm);
+#endif
 
 	// Memory captures and upgrades cannot run at the same time.
 	void set_readback_unit_address(uint8_t unit)
@@ -213,6 +228,7 @@ protected:
 	void fail_transport_(std::string const &message);
 
 	void set_state_(UpgradeState state, std::string const &message);
+	static std::array<char, 33> generate_token_();
 	static char const *state_name_(UpgradeState state);
 	static bool state_is_active_(UpgradeState state);
 	static bool valid_target_(uint8_t target)
@@ -310,9 +326,46 @@ protected:
 		return false;
 	}
 #endif
+#ifdef USE_DEYE_HMI_RECOVERY
+	void setup_recovery_();
+	void service_recovery_(uint32_t now);
+	void fill_recovery_snapshot_locked_(UpgradeSnapshot &snapshot) const;
+	void reset_recovery_locked_();
+	bool start_recovery_worker_();
+	static void recovery_worker_(void *context);
+	bool publish_recovery_(HmiRecovery const &job);
+	bool hmi_recovery_active_() const
+	{
+		return this->recovery_active_;
+	}
+	std::array<char, 33> recovery_token_{};
+	HmiRecovery recovery_;
+	uint32_t recovery_start_{ 0 };
+	bool recovery_active_{ false };
+	bool recovery_cancel_{ false };
+#else
+	void setup_recovery_()
+	{
+	}
+	void service_recovery_(uint32_t)
+	{
+	}
+	void fill_recovery_snapshot_locked_(UpgradeSnapshot &) const
+	{
+	}
+	void reset_recovery_locked_()
+	{
+	}
+	bool hmi_recovery_active_() const
+	{
+		return false;
+	}
+#endif
 	bool diagnostic_active_() const
 	{
-		return this->raw_modbus_.active || this->uart_test_active_();
+		return this->raw_modbus_.active ||
+		       this->uart_test_active_() ||
+		       this->hmi_recovery_active_();
 	}
 	void setup_raw_modbus_();
 	void service_raw_modbus_(uint32_t now);

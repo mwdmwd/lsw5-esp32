@@ -5,7 +5,7 @@ here=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd -- "$here/../../.." && pwd)
 build=$(mktemp -d)
 trap 'rm -rf -- "$build"' EXIT
-flags=(-std=c++17 -Wall -Wextra -Werror -g -O1)
+flags=(-std=c++17 -DUSE_DEYE_HMI_RECOVERY -Wall -Wextra -Werror -g -O1)
 if [[ ${SANITIZE:-0} == 1 ]]; then
     flags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
 fi
