@@ -217,7 +217,8 @@ bool DeyeFirmwareUpgrade::begin_upload(void const *owner, std::string const &fil
                                        uint8_t target, size_t content_length)
 {
 	LockGuard lock(this->mutex_);
-	if(content_length == 0 ||
+	if(owner == nullptr ||
+	   content_length == 0 ||
 	   state_is_active_(this->state_) ||
 	   this->upload_owner_ != nullptr ||
 	   this->memoryRead_.active ||
@@ -307,7 +308,7 @@ bool DeyeFirmwareUpgrade::finish_upload(void const *owner)
 void DeyeFirmwareUpgrade::abort_upload(void const *owner)
 {
 	LockGuard lock(this->mutex_);
-	if(this->upload_owner_ != owner)
+	if(owner == nullptr || this->upload_owner_ != owner)
 		return;
 	this->upload_owner_ = nullptr;
 	this->reject_image_locked_(
@@ -389,7 +390,10 @@ bool DeyeFirmwareUpgrade::clear_staged(std::string const &sha256,
                                        std::string const &confirmation_token)
 {
 	LockGuard lock(this->mutex_);
-	if(state_is_active_(this->state_) || this->upload_owner_ != nullptr || this->memoryRead_.active)
+	if(state_is_active_(this->state_) ||
+	   this->upload_owner_ != nullptr ||
+	   this->memoryRead_.active ||
+	   this->diagnostic_active_())
 		return false;
 	if(this->firmware_ == nullptr ||
 	   sha256 != this->sha256_.data() ||
@@ -427,7 +431,8 @@ UpgradeSnapshot DeyeFirmwareUpgrade::snapshot()
 	result.has_verified_image = this->sha256_[0] != '\0';
 	result.active = state_is_active_(this->state_) ||
 	                this->upload_owner_ != nullptr ||
-	                this->memoryRead_.active;
+	                this->memoryRead_.active ||
+	                this->diagnostic_active_();
 	return result;
 }
 

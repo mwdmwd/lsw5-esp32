@@ -226,9 +226,12 @@ TEST(raw_modbus_excludes_memory_uploads_and_upgrades_both_ways)
 	CHECK(r.console.request_memory_read(0x08000000, 4) != nullptr);
 	CHECK(r.console.request_raw_modbus("0103", true, 1000) != nullptr);
 	CHECK(!r.console.begin_upload(&r, "x", 1, 1024));
+	CHECK(r.console.snapshot().active);
+	CHECK(!r.console.clear_staged(staged.sha256, staged.confirmation_token));
 	CHECK(!r.console.request_start(staged.sha256, staged.confirmation_token));
 	r.reply(rtu({ 1, 3, 2, 0, 2 }));
 	r.tick(20);
+	CHECK(!r.console.snapshot().active);
 	CHECK(r.console.snapshot().sha256 == staged.sha256);
 	CHECK(r.console.request_memory_read(0x08000000, 4) == nullptr);
 	CHECK(r.console.request_raw_modbus("0103", true, 1000) != nullptr);

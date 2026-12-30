@@ -323,6 +323,16 @@ TEST(stale_browser_actions_cannot_mutate_replacement)
 	}
 }
 
+TEST(null_upload_owner_cannot_replace_or_discard_a_staged_image)
+{
+	DeyeFirmwareUpgrade u;
+	stage(u);
+	auto const staged = u.snapshot();
+	CHECK(!u.begin_upload(nullptr, "other.bin", 1, 1024));
+	u.abort_upload(nullptr);
+	CHECK(start(u, staged));
+}
+
 TEST(incomplete_or_multiple_file_uploads_are_discarded)
 {
 	enum BadUpload
